@@ -12,7 +12,7 @@
   const cube = (x, y, z, w, h, d, color) => boxes.push({ x, y, z, w, h, d, color });
   const stone = [0x637c81, 0x728589, 0x526e76, 0x79908c, 0x506a72];
   const brick = [0x839794, 0x768e8a, 0x688388, 0x8e9b8d, 0x829291];
-  const moss = [0x81995e, 0x78905d, 0x8f9e61, 0x6b8858, 0x789260];
+  const moss = [0x82a65e, 0x86aa63, 0x8bae65, 0x7fa260, 0x83a864];
   const side = [0x536264, 0x586769, 0x516468, 0x4e636a, 0x635f5a];
   function obstacle(x, z, width, depth) {
     obstacles.push({ x, z, hx: width / 2, hz: depth / 2 });
@@ -60,11 +60,11 @@
       const shore = !contains(tx+1,tz) || !contains(tx-1,tz) || !contains(tx,tz+1) || !contains(tx,tz-1);
       const inside = !shore && (!contains(tx,tz+2)||!contains(tx,tz-2)||!contains(tx-2,tz)||!contains(tx+2,tz));
       const bed = shore ? -2.9-random()*1.5 : inside ? -3.6 : -3.9;
-      cube(tx,(bed+floor-.23)/2,tz,1.001,floor-.23-bed,1.001,choose(side));
-      cube(tx,floor-.115,tz,1.005,.23,1.005,choose(moss));
+      cube(tx,(bed+floor-.23)/2,tz,1,floor-.23-bed,1,choose(side));
+      cube(tx,floor-.115,tz,1,.23,1,choose(moss));
       if (shore) {
         const bandY = -1.1-Math.floor(random()*3)*.2;
-        cube(tx,bandY,tz,1.045,.30,1.045,choose([0x837769,0x6c7472,0x727875]));
+        cube(tx+.04*(Number(!contains(tx+1,tz))-Number(!contains(tx-1,tz))),bandY,tz+.04*(Number(!contains(tx,tz+1))-Number(!contains(tx,tz-1))),.98,.30,.98,choose([0x837769,0x6c7472,0x727875]));
         cube(tx,bed-.3,tz,.8,.78,.81,choose([0x4b5864,0x4e6068,0x505865]));
         if (random()<.28) cube(tx,bed-.87,tz,.49,.65,.52,0x435367);
         if (random()<.33) {
@@ -85,7 +85,7 @@
   for (let z=-9;z<=8;z++) {
     const bend = z>3 ? .95*(z-3)/5 : .12;
     for (let i=-1;i<=1;i++) {
-      if ((Math.abs(z)<2 && Math.abs(i)<2) || random()<.18) continue;
+      if ((Math.abs(z)<=3) || random()<.18) continue;
       const x=i*.99+bend+(z%2)*.11;
       slab(x,z+(random()-.5)*.08,.80+random()*.11,.74+random()*.16,choose(flag));
     }
@@ -97,9 +97,11 @@
     slab(x,z,.93,.91,c);
   }
   slab(0,0,1.58,1.58,0x7e928d);
-  slab(.0,.05,.35,1.15,0x3d726e);
-  cube(-.27,.043,.06,.24,.032,.24,0xc8b879);
-  cube(.27,.043,.06,.24,.032,.24,0xc8b879);
+  const seal=['...g...','..gtg..','.gtttg.','gtgwgtg','.gtttg.','..gtg..','...g...'];
+  const enamel={g:0xdab96a,t:0x25757a,w:0xffe8a2};
+  seal.forEach((row,j)=>[...row].forEach((key,i)=>{
+    if(enamel[key])cube((i-3)*.19,.052,(j-3)*.19,.19,.024,.19,enamel[key]);
+  }));
 
   function tuft(x,z,c=0x63885c){
     const h=heightAt(x,z);
@@ -129,9 +131,27 @@
     });
     obstacle(x,z,.66*size,.66*size);
   }
+  const canopy=[0x994547,0xbd5342,0xde6d40,0xf59a49,0xffca61];
+  function maple(x,z,size){
+    const ground=heightAt(x,z);
+    const part=(dx,dy,dz,w,h,d,c)=>cube(x+dx*size,ground+dy*size,z+dz*size,w*size,h*size,d*size,c);
+    part(0,1.15,0,.43,2.3,.46,0x664344);
+    part(-.34,1.65,.05,.65,.30,.31,0x79504b);
+    part(-.56,2.00,.06,.27,.66,.28,0x79504b);
+    part(.38,2.15,-.12,.69,.29,.32,0x79504b);
+    part(.65,2.45,-.13,.22,.52,.24,0x805248);
+    for(const [cx,cy,cz,w] of [[-.98,2.33,.12,1.7],[.95,2.8,-.22,1.56],[-.10,3.22,-.23,2.0],[-.12,2.73,.80,1.42]]){
+      part(cx,cy,cz,w*.81,.38,w*.73,canopy[0]);
+      part(cx,cy+.28,cz,w,.40,w*.83,canopy[1]);
+      part(cx-.08,cy+.55,cz+.06,w*.87,.32,w*.74,canopy[2]);
+      part(cx-.22,cy+.78,cz+.09,w*.58,.20,w*.50,canopy[3]);
+      part(cx-.31,cy+.94,cz+.12,w*.29,.13,w*.26,canopy[4]);
+    }
+    obstacle(x,z,.66*size,.66*size);
+  }
   [[-10.4,-6.8,1.36],[-8.7,-7.4,.91],[-11.2,-3.2,1.14],[-11.1,2.4,.85],
    [9.5,-7.3,1.22],[11.1,-5.8,.87],[10.7,.5,1.01],[9.5,6.4,.71],
-   [-7.9,6.8,.70],[-6.6,7.8,.54]].forEach(([x,z,s])=>pine(x,z,s));
+   [-7.9,6.8,.70],[-6.6,7.8,.54]].forEach(([x,z,s],i)=>([0,3,4,8].includes(i)?maple:pine)(x,z,s));
   [[-5,-8,.95],[-10,-4,.8],[-9.5,3.5,1.1],[11,2,.95],[8.4,-7.5,.91],
    [-6.4,6.4,1],[6.5,6,.8],[7.2,6.6,.55],[4.4,-8,.83]].forEach(([x,z,s])=>shrub(x,z,s));
 
@@ -158,13 +178,24 @@
   for(let j=0;j<3;j++){
     for(const sign of [-1,1]){
       const x=gx+sign*(span-.48*(j+1));
-      cube(x,shoulder+.28+j*.47,gz,2.08,.51,1.38,choose(brick));
+      cube(x,shoulder+.28+j*.47,gz,2.08,.455,1.38,choose(brick));
       cube(x+sign*.33,shoulder+.55+j*.47,gz,1.06,.08,1.14,0x788a61);
     }
   }
-  for(const sign of [-1,1])cube(gx+sign*.83,shoulder+1.57,gz,1.62,.60,1.3,0x87988e);
+  for(const sign of [-1,1])cube(gx+sign*.83,shoulder+1.57,gz,1.62,.39,1.3,0x87988e);
   cube(gx,shoulder+1.60,gz,.56,.86,1.49,0x546f70);
   cube(gx,shoulder+1.62,gz+.775,.28,.47,.10,0xf6ca74);
+  // Woven standards in stepped rows; the diamond is inlaid on both faces.
+  for(const side of [-1,1]){
+    const bx=gx+side*(span+.65),bz=gz+.98,top=shoulder+.12;
+    cube(bx,top+.12,bz,1.56,.14,.18,0xd2a05b);
+    const pattern=['ggggggg','rrrgrrr','rrgggrr','rggrggr','rrgggrr','rrrgrrr','rrrrrrr','rrrrrrr','r rrr r','   r   '];
+    const threads={g:0xffc66a,r:0xa63340,b:0x422e45};
+    pattern.forEach((row,j)=>{for(let k=0;k<row.length;k++){
+      if(row[k]===' ')continue;
+      cube(bx+(k-3)*.16,top-j*.19,bz,.16,.19,.10,threads[row[k]]);
+    }});
+  }
   // Suspended amber relic prismatic silhouette, surrounded by broken bronze brackets.
   const by=heightAt(gx,gz);
   cube(gx,by+.28,gz,1.62,.56,1.43,0x577572);
@@ -234,6 +265,37 @@
   islet(-16.8,-4,1.12,-.86,true);islet(16.7,-5.2,.91,-.65,false);
   islet(11.5,-13.6,1.13,-1.45,true);islet(-12,11.5,.52,-2.8,false);
   islet(-2.7,-15.8,.56,-2.24,false);
+  // Bioluminescent bracket mushrooms at the forest edge.
+  for(const [cx,cz] of [[-7,5.2],[7.5,-5.9],[-9,-4.6],[6.6,6.7],[-6.4,-7.4]]){
+    for(let i=0;i<5;i++){
+      const x=cx+(random()-.5)*1.6,z=cz+(random()-.5)*1.1,y=heightAt(x,z),h=.22+random()*.27;
+      cube(x,y+h/2,z,.10,h,.11,0xf8dbaf);
+      cube(x,y+h+.03,z,h,.11,h*.86,0xb84a51);
+      cube(x-.018,y+h+.12,z,h*.72,.09,h*.61,0xfa7660);
+      cube(x-.05,y+h+.18,z,.082,.03,.071,0xffdcaa);
+    }
+  }
+  // A spring follows a seam to the lip of the island. Each ribbon has its
+  // own depth, giving the cascade a stepped silhouette from a side view.
+  const streams=[];
+  const water=[0x28697b,0x3899a3,0x65c8bd,0x3fa6af,0x9bdfc8,0x529fa9,0x337885];
+  for(let j=0;j<water.length;j++){
+    const x=-4.18+(j-3)*.18,z=10.53+.035*Math.cos(j),drop=4.5+.22*(j%3);
+    cube(x,.046,9.88,.18,.052,1.30,water[j]);
+    cube(x,.10-drop/2,z,.18,drop,.12,water[j]);
+    streams.push({x,z:z+.084,drop});
+  }
+  for(const [dx,dz,w] of [[-.85,-.64,.53],[.79,-.58,.58],[-.55,-1.38,.42],[.39,-1.52,.39]]){
+    cube(-4.18+dx,.17,10+dz,w,.34,w*.7,0x526d73);
+    cube(-4.18+dx-.023,.37,10+dz,w*.83,.09,w*.63,0x93ab66);
+  }
+  const stoneColors=new Set([...brick,...stone,...flag,...side,0x557d78,0x719487,0x65857d,0x87988e,0x7e928d]);
+  const leaves=new Set([...canopy,0x345d57,0x38675d,0x427366,0x528269,0x719275]);
+  for(const box of boxes){
+    if(moss.includes(box.color))box.surface=1;
+    else if(stoneColors.has(box.color))box.surface=2;
+    else if(leaves.has(box.color))box.surface=3;
+  }
   const beacon=Object.freeze({x:gx,y:orbY,z:gz});
-  window.VaultWorld=Object.freeze({boxes,heightAt,walkable,blocked,beacon});
+  window.VaultWorld=Object.freeze({boxes,heightAt,walkable,blocked,beacon,streams});
 })();

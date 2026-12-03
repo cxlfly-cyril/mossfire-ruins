@@ -18,12 +18,14 @@
         ry: yaw + ry, rx, rz, glow});
     };
   }
-  const heroInk = {dark:0x23374b, tunic:0x3f6376, leather:0x7f4736, boot:0x423b42,
+  const heroInk = {dark:0x23374b, tunic:0x245c75, leather:0x7f4736, boot:0x423b42,
     belt:0x543a31, skin:0xe3aa80, shade:0xbe7b57, hair:0x5d3933,
-    ivory:0xffe9bc, seam:0xd6bb91, red:0xbb3e37, scarlet:0xf36547,
-    steel:0x79a2ae, edge:0xc1fcf2, brass:0xf5bd64};
+    ivory:0xffe9bc, seam:0xd6bb91, red:0xbb3e37, scarlet:0xff664c,
+    steel:0x58b8ce, edge:0xc1fcf2, brass:0xf5bd64};
   function hero(actor, add, time) {
-    const b = rig(actor,add,time), p = heroInk;
+    const part=rig(actor,add,time), p=heroInk;
+    const size=1.13;
+    const b=(x,y,z,w,h,d,...ink)=>part(x*size,y*size,z*size,w*size,h*size,d*size,...ink);
     const step = actor.moving ? Math.sin(time * 11.5) : 0;
     const up = actor.grounded === false;
     const stride = up ? 0.52 : step;
@@ -66,6 +68,31 @@
     b(.102,1.546+bob,.249,.047,.059,.031,p.dark);
     b(.019,1.484+bob,.258,.059,.043,.049,p.shade);
     b(.15,1.437+bob,.251,.043,.039,.027,p.shade);
+    // Enamel helmet with a brass brow and a swept vermilion horsehair crest.
+    b(0,1.76+bob,-.03,.60,.15,.535,0x24475d);
+    b(0,1.86+bob,-.045,.49,.13,.46,0x32758a);
+    b(-.09,1.94+bob,-.09,.25,.06,.28,0x64a3a0);
+    b(0,1.716+bob,.254,.52,.055,.065,p.brass);
+    for(const side of [-1,1]){
+      b(side*.275,1.57+bob,-.03,.085,.27,.36,0x37677b);
+      b(side*.312,1.62+bob,.085,.055,.105,.094,p.brass);
+      b(side*.19,1.43+bob,-.228,.173,.14,.08,0x2e5268);
+    }
+    for(let j=0;j<6;j++){
+      const wave=Math.sin(time*6-j*.6)*(actor.moving?.047:.018);
+      b(wave,2.0+bob+.11*Math.sin(j*.72)-.031*j,-.04-j*.102,
+        .13+.028*Math.sin(j*.6),.18,.13,j<2?0xffad65:j<4?0xf5634a:0xa7354d);
+    }
+    // Embroidered half-cloak, stepped hem bending back with the walk cycle.
+    const mantle=['ddrrrrr','drrrrhr','rrrrrhr','rrgrrrr','rgwgrrr','rrgrrrd','rrrrrdd','rrrdd  ','rr     '];
+    const dye={d:0x882d49,r:0xcc3c48,h:0xf36a51,g:0xffbf70,w:0xffe3ac};
+    mantle.forEach((row,j)=>{
+      const z=-.343-j*.017+(actor.moving?.028:.012)*Math.sin(time*6-j*.46);
+      for(let k=0;k<row.length;k++)if(dye[row[k]])b((k-3)*.094-.055,1.32+bob-j*.081,z,.094,.082,.083,dye[row[k]]);
+    });
+    b(-.39,1.26+bob,-.01,.29,.14,.35,0x9d6945);
+    b(-.40,1.34+bob,-.025,.24,.095,.31,p.brass);
+    b(-.427,1.397+bob,-.02,.13,.045,.20,p.ivory);
     // Sword is carried on the right; the whole blade, guard and hand pivot together.
     const cut = swing ? Math.sin(Math.PI * swing) : 0;
     const az = swing ? -1.2 + 2.65 * swing : .28;
@@ -85,7 +112,7 @@
     swordPiece(-.11,.115,.09,.116,p.brass);
     swordPiece(.045,.094,.25,.095,p.belt);
     swordPiece(.195,.36,.09,.13,p.brass);
-    swordPiece(.52,.17,.59,.084,p.steel);
+    swordPiece(.52,.215,.59,.084,p.steel);
     swordPiece(.78,.15,.25,.077,p.edge,.11);
     swordPiece(.934,.087,.13,.068,p.edge,.16);
     if (swing>.12 && swing<.84) {
@@ -123,6 +150,13 @@
       b(side*.66,1.16+bob+dip,1.03,.13,.16,.16,p.tip,0,-.3);
       b(side*.218,.717+bob+dip,1.118,.087,.17,.10,p.tip,0,.22);
     }
+    // Segmented dorsal plates and warm bands give the charging beast a ridged back.
+    for(let j=0;j<5;j++){
+      const z=-.48+j*.175, lift=.13*Math.sin((j+1)*.5);
+      b(0,1.08+bob+lift,z,.26,.26,.14,0xb85637,0,-.22);
+      b(0,1.24+bob+lift,z-.036,.16,.12,.11,0xffc166);
+      for(const side of [-1,1])b(side*.462,.73+bob,z,.045,.21,.07,0xe89548,0,-.28);
+    }
     if (wind) {
       for(let i=0;i<3;i++) b(0,.049,1.45+i*.64,.24-i*.045,.035,.36,0xf38947,0,0,0,.4);
     }
@@ -149,6 +183,10 @@
       const orbit=time*2.2+side*Math.PI*.5;
       b(.68*Math.sin(orbit),float-.48+.12*Math.cos(orbit),.49*Math.cos(orbit),
         .115,.18,.115,0xc89cf7,orbit,.11,.45,.32);
+    }
+    for(let j=0;j<6;j++){
+      const turn=j*TAU/6+time*.95, r=.70+spread;
+      b(Math.sin(turn)*r,float+.63+Math.sin(turn*2)*.085,Math.cos(turn)*r,.11,.24,.11,0xefa1ff,turn,.10,.30,.5);
     }
     if(wind || attack) {
       const power=wind?.12+.29*a.phaseT:.38;
@@ -187,6 +225,13 @@
       b(s*.986,1.10+power*1.04,bias+.10+.21*power,.52,.55,.53,stone,0,-power*.65,s*(.10+.2*power));
       b(s*.99,.849+power*1.04,bias+.165+.21*power,.54,.19,.59,chalk,0,-power*.45);
       for (let k=0;k<2;k++) b(s*(.89+k*.19),.96+power*1.04,bias+.405+.12*power,.095,.12,.055,0x8eaa96);
+    }
+    // A brazier-like core and sprouts make the guardian readable from the rear.
+    for(const side of [-1,1]){
+      b(side*.29,1.41,-.40,.134,.40,.095,0x1e5057);
+      b(side*.29,1.45,-.46,.067,.19,.035,0x86f4d4,0,0,0,.45);
+      b(side*.79,2.02+.27*power,-.09,.18,.24,.18,0x58866a);
+      b(side*.84,2.17+.27*power,-.12,.11,.16,.10,0xc1d86b);
     }
     if(wind) {
       const r=1.65+power*.73;

@@ -1,3 +1,4 @@
+import {paintLandscape} from './surfaces.js';
 import {
   WebGLRenderer, Scene, Color, OrthographicCamera, Fog, HemisphereLight,
   DirectionalLight, BoxGeometry, MeshLambertMaterial, InstancedMesh, Object3D, Vector3,
@@ -21,11 +22,11 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFSoftShadowMap;
 renderer.setClearColor(0x000000,0);
 const scene = new Scene();
-scene.fog = new Fog(0x596c85,35,103);
+scene.fog = new Fog(0x6e7c9c,49,110);
 const camera = new OrthographicCamera(-1,1,1,-1,0.1,175);
-const hemi = new HemisphereLight(0xe0eeff,0x7e8e93,1.77);
+const hemi = new HemisphereLight(0xffeec9,0x9596cb,1.65);
 scene.add(hemi);
-const sun = new DirectionalLight(0xffddab,2.35);
+const sun = new DirectionalLight(0xffddaa,2.85);
 sun.position.set(-16,26,11);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera,{left:-24,right:24,top:23,bottom:-22,near:0.5,far:75});
@@ -53,6 +54,7 @@ function put(mesh,i,b) {
 }
 const env=window.VaultWorld;
 const land=boxBatch(env.boxes.length);
+paintLandscape(land,env.boxes);
 env.boxes.forEach((b,i)=>put(land,i,b));
 const glowCanvas=document.createElement('canvas');
 glowCanvas.width=glowCanvas.height=64;
@@ -191,7 +193,8 @@ function updateHUD(){
   if(state.kills!==lastKills){lastKills=state.kills;id('score').textContent=state.kills+' / '+state.total;id('targets').replaceChildren(...state.enemies.map(e=>{const item=document.createElement('li');item.dataset.type=e.type;item.classList.toggle('defeated',e.hp<=0);item.textContent=tiers[e.type];return item;}));}
 }
 function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h,false);
+  const pixelSize=Math.max(1,Math.round(Math.min(w,h)/370));
+  renderer.setPixelRatio(1);renderer.setSize(Math.max(1,Math.round(w/pixelSize)),Math.max(1,Math.round(h/pixelSize)),false);
 }
 new ResizeObserver(resize).observe(canvas);resize();setMode('ready');updateHUD();
 function frame(ms){
@@ -221,12 +224,19 @@ function frame(ms){
   target.x+=(desiredX-target.x)*follow;target.z+=(desiredZ-target.z)*follow;
   target.y+=((showing?.15:env.heightAt(hero.x,hero.z)+.5)-target.y)*follow;
   const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
-  const base=showing?Math.max(18.8,35/aspect):Math.max(12.7,15.5/aspect);
+  const base=showing?Math.max(18.8,35/aspect):Math.max(10.2,11.6/aspect);
   span+=(base/zoom-span)*(1-Math.exp(-dt*3.5));
   camera.left=-span*aspect/2;camera.right=-camera.left;camera.top=span/2;camera.bottom=-camera.top;camera.updateProjectionMatrix();
   const rad=48*Math.cos(pitch);
   camera.position.set(target.x+rad*Math.sin(yaw),target.y+48*Math.sin(pitch),target.z+rad*Math.cos(yaw));camera.lookAt(target);
-  actorCount=0;window.drawVaultActors(state,addActor);actors.count=actorCount;actors.instanceMatrix.needsUpdate=true;
+  actorCount=0;window.drawVaultActors(state,addActor);actors.instanceMatrix.needsUpdate=true;
+  for(const [j,stream] of env.streams.entries()){
+    for(let k=0;k<2;k++){
+      const fall=(frameTime*(1.5+j*.06)+k*stream.drop*.5+j*.82)%stream.drop;
+      addActor({x:stream.x,y:-fall-.08,z:stream.z,w:.055+(j%2)*.033,h:.21+(j%3)*.14,d:.035,color:k?0xa1e3d1:0x78d2ca});
+    }
+  }
+  actors.count=actorCount;
   if(actors.instanceColor)actors.instanceColor.needsUpdate=true;
   updateTells();motes.position.y=.17*Math.sin(frameTime*.85);
   const pulse=1+.06*Math.sin(frameTime*3.8);
