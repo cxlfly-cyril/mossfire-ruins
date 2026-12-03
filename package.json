@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "node build.cjs"
+    "build": "node build.cjs",
+    "test": "node expedition.test.cjs"
   },
   "dependencies": {
     "three": "0.183.2"

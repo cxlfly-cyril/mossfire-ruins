@@ -9,9 +9,9 @@
   };
 
   function createVaultGame(world) {
-    const state = { time: 0, player: null, enemies: [], projectiles: [], effects: [], status: 'playing', kills: 0, total: 3 };
+    const state = { time: 0, player: null, enemies: [], projectiles: [], effects: [], status: 'playing', kills: 0, total: 0 };
     const swordReach = 2.45, swingDuration = .43;
-    let swingAge = -1, bufferedAttack = 0, coyoteTime = 0, jumpBuffer = 0;
+    let swingAge = -1, bufferedAttack = 0, coyoteTime = 0, jumpBuffer = 0, windJump = false;
     const swordHits = new Set();
 
     function actor(type, x, z, hp, seed = 0) {
@@ -19,22 +19,39 @@
         type, x, y: world.heightAt(x,z), z, angle: type === 'hero' ? Math.PI : seed, hp, maxHp: hp,
         moving: false, grounded: true, phase: type === 'hero' ? 'idle' : 'roam',
         phaseAge: 0, phaseT: 0, attackT: 0, hurt: 0, vy: 0, invulnerable: 0,
-        homeX: x, homeZ: z, seed, engaged: false, fired: false, sidestep: seed > 2 ? -1 : 1
+        homeX: x, homeZ: z, seed, engaged: false, fired: false, sidestep: seed > 2 ? -1 : 1,
+        lure: null, lureImpact: null, attackKind: 'slam'
       };
     }
     function reset() {
       state.time = 0;
       state.player = actor('hero',0,3,6);
-      state.enemies = [
-        actor('ram',-5,-3,tuning.ram.hp,1.3),
-        actor('wisp',5,-3,tuning.wisp.hp,4.3),
-        actor('golem',0,-7,tuning.golem.hp,2.3)
-      ];
+      state.enemies = [];
       state.projectiles = []; state.effects = [];
-      state.status = 'playing'; state.kills = 0; state.total = state.enemies.length;
-      swingAge = -1; bufferedAttack = 0; coyoteTime = .1; jumpBuffer = 0;
+      state.status = 'playing'; state.kills = 0; state.total = 0;
+      swingAge = -1; bufferedAttack = 0; coyoteTime = .1; jumpBuffer = 0; windJump = false;
       swordHits.clear();
       return state;
+    }
+    function spawnEnemy(type,x,z,hp = tuning[type].hp) {
+      const e = actor(type,x,z,hp,(state.total*2.4+1.3)%(Math.PI*2));
+      state.enemies.push(e); state.total++;
+      return e;
+    }
+    function lureRam(x,z) {
+      let nearest = null, range = 20;
+      for (const e of state.enemies) {
+        const d = Math.hypot(x-e.x,z-e.z);
+        if (e.type !== 'ram' || e.hp <= 0 || d >= range) continue;
+        nearest = e; range = d;
+      }
+      if (!nearest) return null;
+      nearest.lureImpact = null;
+      nearest.lure = {x,z,distance:range+3};
+      nearest.angle = Math.atan2(x-nearest.x,z-nearest.z);
+      nearest.engaged = true;
+      changePhase(nearest,'windup');
+      return nearest;
     }
     function effect(type,x,y,z,angle = 0, life = .38) {
       state.effects.push({type,x,y,z,angle,t:0,life});
@@ -44,12 +61,14 @@
     }
     function stepAxis(a, dx, dz, radius) {
       const x = a.x + dx, z = a.z + dz;
-      if (!world.walkable(x,z,radius) || world.blocked(x,z,radius)) return false;
+      // Enemies stop before an edge. The hero can run off or cross it in flight.
+      if (world.blocked(x,z,radius) || (a.type !== 'hero' && !world.walkable(x,z,radius))) return false;
       const ground = world.heightAt(x,z);
-      if (!Number.isFinite(ground) || ground > a.y + (a.grounded ? .47 : .0001)) return false;
+      const supported = a.type !== 'hero' || world.walkable(x,z,.04);
+      if (supported && (!Number.isFinite(ground) || ground > a.y + (a.grounded ? .47 : .0001))) return false;
       a.x = x; a.z = z;
-      if (a.grounded && ground >= a.y - .47) a.y = ground;
-      else if (ground < a.y - .47) a.grounded = false;
+      if (a.grounded && supported && ground >= a.y - .47) a.y = ground;
+      else if (!supported || ground < a.y - .47) a.grounded = false;
       return true;
     }
     function translate(a, angle, distance, radius) {
@@ -68,7 +87,8 @@
       }
     }
     function vertical(a, dt) {
-      const floor = world.heightAt(a.x,a.z);
+      // Check the supporting foot rather than the full shoulder radius at a ledge.
+      const floor = world.walkable(a.x,a.z,.04) ? world.heightAt(a.x,a.z) : -Infinity;
       if (a.grounded && a.y <= floor + .001) { a.y = floor; return; }
       a.grounded = false;
       a.vy -= 18 * dt; a.y += a.vy * dt;
@@ -87,7 +107,7 @@
       effect('hit',p.x,p.y+.85,p.z,angleTo(from,p));
       if (!p.hp) {
         changePhase(p,'dead'); p.moving = false; p.attackT = 0;
-        state.status = 'lost'; effect('defeat',p.x,p.y+.7,p.z,p.angle,.7);
+        effect('defeat',p.x,p.y+.7,p.z,p.angle,.7);
       }
       return true;
     }
@@ -122,23 +142,27 @@
         }
       }
       if (swingAge >= swingDuration) { swingAge = -1; p.attackT = 0; changePhase(p,'idle'); }
-      if (state.kills === state.total) state.status = 'won';
     }
     function advanceHero(dt,input) {
       const p = state.player;
       p.moving = false;
       coyoteTime = p.grounded ? .10 : Math.max(0,coyoteTime-dt);
       if (jumpBuffer > 0 && coyoteTime > 0) {
-        p.vy = 7.8; p.grounded = false; coyoteTime = 0; jumpBuffer = 0;
+        windJump = !!world.windAt?.(p.x,p.z);
+        p.vy = windJump ? 10.4 : 7.8; p.grounded = false; coyoteTime = 0; jumpBuffer = 0;
       }
       jumpBuffer = Math.max(0,jumpBuffer-dt);
-      const x = input.x || 0, z = input.z || 0, strength = Math.min(1,Math.hypot(x,z));
-      if (strength > .02) {
-        const direction = Math.atan2(x,z);
+      const x = input.x || 0, z = input.z || 0, strength = Math.hypot(x,z);
+      if (strength > .02 || windJump) {
+        const speed = swingAge >= 0 ? 2.55 : 4.45;
+        const normalizer = Math.max(1,strength);
+        const vx = speed*x/normalizer + (windJump ? 6.9 : 0), vz = speed*z/normalizer;
+        const direction = Math.atan2(vx,vz);
         if (swingAge < 0) p.angle = direction;
-        walk(p,direction,(swingAge >= 0 ? 2.55 : 4.45)*strength,dt);
+        walk(p,direction,Math.hypot(vx,vz),dt);
       }
       vertical(p,dt);
+      if (p.grounded) windJump = false;
       if (bufferedAttack > 0 && swingAge < 0) beginSwing();
       bufferedAttack = Math.max(0,bufferedAttack-dt);
       if (swingAge >= 0) swing(dt);
@@ -153,7 +177,8 @@
     function updateChase(e,cfg,dt) {
       const p = state.player, d = dist(e,p), aim = angleTo(e,p);
       turn(e,aim,7,dt);
-      if (e.phaseAge > .22 && d <= cfg.reach && Math.abs(p.y-e.y) <= 2.4) {
+      const reach = e.boss && e.attackKind==='rush' ? 6.2 : cfg.reach;
+      if (e.phaseAge > .22 && d <= reach && Math.abs(p.y-e.y) <= 2.4) {
         e.angle = aim;
         changePhase(e,'windup');
       } else {
@@ -167,27 +192,59 @@
       state.projectiles.push({x:e.x+Math.sin(e.angle)*.55,y,z:e.z+Math.cos(e.angle)*.55,
         angle:e.angle,vx:Math.sin(e.angle)*5.3,vz:Math.cos(e.angle)*5.3,vy,age:0});
     }
+    function charge(e,cfg,dt) {
+      const p = state.player;
+      const speed = e.boss ? 9 : 10.3;
+      const sx = Math.sin(e.angle), sz = Math.cos(e.angle);
+      const dx = sx*speed*dt, dz = sz*speed*dt;
+      e.moving = stepAxis(e,dx,dz,cfg.radius);
+      if (!e.moving) {
+        // A cue can land just before the wall. Only contact during the dash reports an impact.
+        if (e.lure && world.blocked(e.x+dx,e.z+dz,cfg.radius)) {
+          e.lureImpact = {x:e.x+dx+sx*cfg.radius,z:e.z+dz+sz*cfg.radius,
+            targetX:e.lure.x,targetZ:e.lure.z};
+          effect('hit',e.lureImpact.x,e.y+.7,e.lureImpact.z,e.angle);
+        }
+        e.phaseT = 1;
+      }
+      if (!e.fired && dist(e,p)<1.14 && p.y<e.y+1.05 && p.y>e.y-1.2) {
+        hitHero(e.boss ? 2 : 1,e); e.fired = true;
+      }
+    }
     function advanceEnemy(e,dt) {
       if (!e.hp) return;
       const p = state.player, cfg = tuning[e.type], d = dist(e,p);
-      const aim = angleTo(e,p);
+      if (d>24 && !e.lure) { e.moving = false; return; }
+      const aim = angleTo(e,e.lure || p);
       e.phaseAge += dt; e.moving = false;
-      if (e.phase==='roam' && (e.engaged || d < cfg.notice)) { e.engaged = true; changePhase(e,'chase'); }
+      const homeDistance = Math.hypot(e.x-e.homeX,e.z-e.homeZ);
+      const playerHomeDistance = Math.hypot(p.x-e.homeX,p.z-e.homeZ);
+      if (e.engaged && !e.lure && (playerHomeDistance>13 || homeDistance>14)) {
+        e.engaged = false;
+        changePhase(e,'return');
+      }
+      if (e.phase==='roam' && (e.engaged || d < cfg.notice) && playerHomeDistance<12) {
+        e.engaged = true; changePhase(e,'chase');
+      }
       switch (e.phase) {
       case 'roam': updateRoam(e,dt); break;
+      case 'return':
+        if (homeDistance<.5) { changePhase(e,'roam'); break; }
+        turn(e,Math.atan2(e.homeX-e.x,e.homeZ-e.z),6,dt);
+        walk(e,e.angle,cfg.speed,dt);
+        break;
       case 'chase': updateChase(e,cfg,dt); break;
       case 'windup':
         e.phaseT = Math.min(1,e.phaseAge / cfg.windup);
-        if (e.phaseT < .54 || e.type === 'wisp') turn(e,aim,e.type === 'wisp' ? 3.1 : 1.8,dt);
+        if (!e.lure && (e.phaseT < .54 || e.type === 'wisp')) turn(e,aim,e.type === 'wisp' ? 3.1 : 1.8,dt);
         if (e.phaseT >= 1) changePhase(e,'attack');
         break;
-      case 'attack':
-        e.phaseT = Math.min(1,e.phaseAge/cfg.attack);
-        if (e.type === 'ram') {
-          e.moving = translate(e,e.angle,10.3*dt,cfg.radius);
-          if (!e.fired && dist(e,p)<1.14 && p.y < e.y+1.05 && p.y>e.y-1.2) {
-            hitHero(1,e); e.fired = true;
-          }
+      case 'attack': {
+        const rush = e.boss && e.attackKind==='rush';
+        const attackDuration = e.lure ? e.lure.distance/10.3 : rush ? .64 : cfg.attack;
+        e.phaseT = Math.min(1,e.phaseAge/attackDuration);
+        if (e.type === 'ram' || rush) {
+          charge(e,cfg,dt);
         } else if (!e.fired) {
           e.fired = true;
           if (e.type==='wisp') shoot(e);
@@ -196,15 +253,19 @@
             if (d < 3.25 && p.y-e.y<.85 && p.y-e.y>-.9) hitHero(2,e);
           }
         }
-        if (e.phaseT>=1) changePhase(e,'recover');
+        if (e.phaseT>=1) { e.lure = null; changePhase(e,'recover'); }
         break;
+      }
       case 'recover':
         e.phaseT = Math.min(1,e.phaseAge/cfg.recover);
         if (e.type==='wisp') {
           const retreat = d<3.15 ? Math.PI*.76 : Math.PI*.5;
           walk(e,aim+e.sidestep*retreat,1.35,dt); turn(e,aim,4,dt);
         }
-        if (e.phaseT>=1) changePhase(e,'chase');
+        if (e.phaseT>=1) {
+          if (e.boss) e.attackKind = e.attackKind==='slam' ? 'rush' : 'slam';
+          changePhase(e,'chase');
+        }
         break;
       }
       vertical(e,dt);
@@ -236,7 +297,7 @@
           a.invulnerable = Math.max(0,a.invulnerable-delta);
         }
         state.effects = state.effects.filter(e => (e.t += delta/e.life)<1);
-        if (state.status!=='playing') continue;
+        if (state.status!=='playing' || state.player.hp<=0) continue;
         advanceHero(delta,input);
         if (state.status!=='playing') continue;
         for (const e of state.enemies) {
@@ -247,7 +308,7 @@
       }
     }
     reset();
-    return {state,step,reset};
+    return {state,step,reset,spawnEnemy,lureRam};
   }
 
   window.createVaultGame = createVaultGame;

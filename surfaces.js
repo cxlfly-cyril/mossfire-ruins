@@ -3,7 +3,7 @@
 import {CanvasTexture, NearestFilter, NearestMipmapLinearFilter, RepeatWrapping,
   MeshLambertMaterial, InstancedBufferAttribute} from 'three';
 
-export function paintLandscape(mesh, boxes) {
+function makeSurfaceMaterial() {
   function tile(paint) {
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=32;
@@ -43,8 +43,6 @@ export function paintLandscape(mesh, boxes) {
     }
   });
   const material=new MeshLambertMaterial({color:0xffffff});
-  mesh.geometry=mesh.geometry.clone();
-  mesh.geometry.setAttribute('surfaceId',new InstancedBufferAttribute(Float32Array.from(boxes,b=>b.surface||0),1));
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{meadow,mineral,leaf});
     shader.vertexShader='attribute float surfaceId; varying float inkId; varying vec3 inkPos; varying vec3 inkNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ninkId=surfaceId; inkPos=(instanceMatrix*vec4(position,1.)).xyz; inkNormal=abs(normal);');
@@ -55,5 +53,12 @@ export function paintLandscape(mesh, boxes) {
         diffuseColor.rgb*=mark*1.08;
       }`);
   };
+  return material;
+}
+
+export function paintLandscape(mesh,boxes,material=makeSurfaceMaterial()) {
+  mesh.geometry=mesh.geometry.clone();
+  mesh.geometry.setAttribute('surfaceId',new InstancedBufferAttribute(Float32Array.from(boxes,b=>b.surface||0),1));
   mesh.material=material;
+  return material;
 }
