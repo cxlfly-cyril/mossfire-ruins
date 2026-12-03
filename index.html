@@ -1115,7 +1115,7 @@ THE SOFTWARE.
       if (flags.trail && !flags.hook && at(kit,1.85)) return use('打开工具箱',()=>{
         flags.hook=true; flags.stone=true; save(); say('收到钩索和回声石。三条航线都可以出发了。',5);
       });
-      if (!flags.bridge && at(winch,2.25)) return use('放下回程吊桥',()=>{
+      if (!flags.bridge && player().grounded && player().x>=54.85 && at(winch,2.25)) return use('放下回程吊桥',()=>{
         flags.bridge=true; save(); say('吊桥落在风裂南侧。沿铜色桥面可以走回原岛。');
       });
       if (!flags.sluice && at(sluice,2.8) && flags.hook) return use('用钩索拉起水闸',()=>{
